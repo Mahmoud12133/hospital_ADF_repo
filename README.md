@@ -1,31 +1,59 @@
-CareSync Health Network — Metadata-Driven Data Platform on Azure & Databricks
-An end-to-end, metadata-driven data engineering project for a multi-hospital healthcare network. It ingests relational data from an internal hospital system (PostgreSQL) alongside recurring file-based feeds from external partners (CSV), then transforms everything through a Bronze–Silver–Gold medallion architecture on Databricks — all driven by a single reusable Azure Data Factory pipeline configured entirely from a SQL control table, with every run automatically audited and reported by email.
+# CareSync Health Network — Metadata-Driven Data Platform
 
-Architecture
-CareSync end-to-end architecture
+An end-to-end, metadata-driven data platform built on Azure and Databricks for a multi-hospital healthcare network. The system ingests relational data from an internal hospital PostgreSQL database alongside recurring CSV drops from external partners, then processes everything through a Bronze–Silver–Gold medallion architecture on Databricks.
 
-Data flows from the source systems on the left through ingestion, transformation, and out to consumption, with orchestration, governance, and CI/CD wrapped around the pipeline rather than sitting inside it:
+Instead of maintaining separate pipelines for every table, a single parameterized Azure Data Factory pipeline drives all ingestion using a SQL control table, with automated run auditing and email notifications.
 
-Ingestion — Azure Data Factory, driven by metadata rather than one pipeline per table.
-Transformation — Databricks (PySpark, Delta Lake), through Bronze, Silver, and Gold layers.
-Orchestration — Azure Data Factory pipelines plus a SQL database holding the control/metadata and audit tables.
-Governance & Security — Unity Catalog, Azure Key Vault, and Azure Logic Apps for automated email notifications.
-CI/CD — GitHub, for both the Azure Data Factory and Databricks repos.
-Consumption — Databricks AI/BI Dashboards, Genie Agents, and Genie ONE.
-Key Features
-Metadata-driven ingestion — a single Azure Data Factory pipeline ingests every source, relational or file-based, based on rows in a SQL control table. Onboarding a new source means adding a row, not writing a new pipeline.
-Full and incremental loads — full-reload, append, and watermark-based merge load strategies, all handled by the same generic notebooks.
-Bronze–Silver–Gold medallion architecture — raw, standardized, and curated reporting layers on Delta Lake, with a supporting calendar dimension table.
-Automated auditing & alerting — every stage of every run is logged, and a status email (with a dynamic subject and an HTML results table) goes out automatically via Azure Logic Apps, whether the run succeeds or fails.
-Governed, credential-less storage access — Unity Catalog storage credentials and managed identities throughout; no account keys or passwords in any pipeline definition.
-CI/CD for both platforms — feature-branch and pull-request workflows for Azure Data Factory and Databricks Repos alike.
-Multiple consumption surfaces — a multi-page Databricks dashboard, a scoped Genie Agent, and a workspace-wide Genie ONE natural-language interface, all built on the same gold tables.
-Repository Structure
-Folder	Contents
-01_Sources Data/	Sample source data and setup scripts — Postgres source table DDL/seed data (01_postgres/) plus initial and incremental sample CSV drops for the external partner feeds (02_adls_csv/).
-02_Metadata Table Queries/	DDL and seed scripts for the ctrl schema — table_config, watermark, and audit_log, the control tables that drive every pipeline run.
-03_Gold STTM/	The source-to-target mapping workbook used to design and generate the gold-layer notebooks.
-04_Azure Data Factory Repository/	The full ADF Git-integrated repo — pipelines, datasets, linked services, and factory/publish config.
-05_Databricks_Repository/	The Databricks notebooks — Landing-to-Bronze, Bronze-to-Silver, the calendar dimension builder, and the three Gold-layer reporting notebooks.
-Tech Stack
-Azure Data Factory · Azure Data Lake Storage Gen2 · Azure SQL Database · Azure Key Vault · Azure Logic Apps · Databricks · Delta Lake · Unity Catalog · PySpark · PostgreSQL · GitHub
+---
+
+## Case Study
+
+### Problem
+Multi-hospital healthcare networks receive clinical and operational data from both internal databases and external partner file feeds. Hardcoding individual ETL pipelines for each source makes onboarding slow, creates repetitive maintenance work, and makes it difficult to track failures across runs.
+
+### Approach
+We built a metadata-driven framework that separates pipeline orchestration from table-level logic:
+
+* **Single-Pipeline Ingestion:** One reusable Azure Data Factory (ADF) pipeline reads source connection details, load types (`full-reload`, `append`, or `watermark-based merge`), and target paths from an Azure SQL control schema (`ctrl`). Adding a new table or partner CSV feed only requires inserting a row into `ctrl.table_config`.
+* **Generic Medallion Processing:** Landed files move through modular PySpark and Delta Lake notebooks on Databricks (`Landing -> Bronze -> Silver -> Gold`), supported by a generated calendar dimension table.
+* **Auditing and Alerting:** Every pipeline step logs execution metrics to `ctrl.audit_log`. When a run finishes—whether it succeeds or fails—an Azure Logic App sends a status email with a dynamic subject line and an HTML summary table.
+* **Credential-Less Security:** All storage and service connections rely on Unity Catalog storage credentials, Azure Managed Identities, and Azure Key Vault, keeping secrets out of pipeline definitions and notebooks.
+
+---
+
+## Architecture
+
+![CareSync End-to-End Architecture](assets/architecture.png)
+
+Data moves from source systems through ingestion, transformation, and BI/AI consumption, with orchestration, governance, and CI/CD wrapped around the pipeline:
+
+| Component | Tools Used | Responsibility |
+| :--- | :--- | :--- |
+| **Sources** | PostgreSQL, ADLS Gen2 (CSV) | Internal hospital relational tables and external partner file drops. |
+| **Ingestion & Orchestration** | Azure Data Factory, Azure SQL Database | Metadata-driven ingestion and pipeline control (`table_config`, `watermark`, `audit_log`). |
+| **Transformation & Storage** | Databricks, PySpark, Delta Lake | Bronze (raw), Silver (cleaned/merged), and Gold (dimensional reporting) layers. |
+| **Governance & Alerting** | Unity Catalog, Azure Key Vault, Logic Apps | Managed-identity access control, secret management, and HTML email notifications. |
+| **CI/CD** | GitHub | Feature-branch and pull-request workflows for both ADF and Databricks Repos. |
+| **Consumption** | Databricks AI/BI Dashboards, Genie Agents, Genie ONE | Multi-page operational dashboards and natural-language querying over Gold tables. |
+
+---
+
+## Key Features
+
+* **Metadata-driven ingestion:** One ADF pipeline handles both JDBC (PostgreSQL) and file-based (CSV) sources dynamically from SQL control table entries.
+* **Full and incremental loads:** Generic notebooks support full reloads, appends, and watermark-based merges without table-specific code changes.
+* **Bronze–Silver–Gold medallion layout:** Raw, standardized, and curated reporting layers stored in Delta Lake, paired with a supporting calendar dimension.
+* **Run-level auditing and email reporting:** Stage-by-stage logging into SQL with automated HTML status tables sent via Azure Logic Apps on success or failure.
+* **No stored credentials:** Unity Catalog storage credentials and managed identities are used throughout; no account keys or passwords appear in any pipeline JSON.
+* **Multiple reporting surfaces:** Feeds a multi-page Databricks dashboard, a scoped Genie Agent, and a workspace-wide Genie ONE natural-language interface from the same Gold tables.
+
+---
+
+## Repository Structure
+
+```text
+├── 01_Sources Data/                  # PostgreSQL DDL/seed scripts & initial/incremental partner CSV drops
+├── 02_Metadata Table Queries/        # DDL & seed scripts for ctrl schema (table_config, watermark, audit_log)
+├── 03_Gold STTM/                     # Source-to-Target Mapping workbook used to design Gold notebooks
+├── 04_Azure Data Factory Repository/ # Git-integrated ADF pipelines, datasets, linked services & publish configs
+└── 05_Databricks_Repository/         # Databricks notebooks (Landing-to-Bronze, Bronze-to-Silver, Calendar, Gold)
